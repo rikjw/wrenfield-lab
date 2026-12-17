@@ -1,0 +1,39 @@
+# Deploy the Wrenfield bundle to production on every merge to main.
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   DATABRICKS_HOST   your workspace URL, e.g. https://dbc-xxxxxxxx-xxxx.cloud.databricks.com
+#   DATABRICKS_TOKEN  a personal access token (Databricks: Settings > Developer > Access tokens)
+# In a company workspace, use a service principal (OAuth client ID and secret) instead of a personal token.
+name: Deploy Wrenfield bundle
+
+on:
+  pull_request:
+    branches: [main]      # every pull request: check the bundle is valid
+  push:
+    branches: [main]      # every merge to main: deploy to production
+
+defaults:
+  run:
+    working-directory: bundle
+
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Validate the bundle
+        run: databricks bundle validate -t prod
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Deploy to production
+        run: databricks bundle deploy -t prod
