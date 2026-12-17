@@ -1,0 +1,14 @@
+resources:
+  pipelines:
+    readings_pipeline:
+      name: wren_readings_pipeline_bundle
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.pipeline_schema.name}
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      configuration:
+        landing_meters: /Volumes/${var.catalog}/landing/raw/meters/
+      libraries:
+        - file:
+            path: ../src/pipeline/readings_pipeline.sql

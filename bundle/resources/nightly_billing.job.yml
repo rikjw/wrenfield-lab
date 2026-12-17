@@ -1,0 +1,70 @@
+resources:
+  jobs:
+    nightly_billing:
+      name: wren_nightly_billing_bundle
+      description: Wrenfield nightly billing, deployed from the bundle
+      max_concurrent_runs: 1
+      tags:
+        team: data-platform
+      parameters:
+        - name: requested_date
+          default: latest
+        - name: catalog
+          default: ${var.catalog}
+      trigger:
+        pause_status: PAUSED
+        file_arrival:
+          url: /Volumes/${var.catalog}/landing/raw/meters/
+          min_time_between_triggers_seconds: 60
+          wait_after_last_change_seconds: 60
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+      timeout_seconds: 3600
+      tasks:
+        - task_key: refresh_tariffs
+          run_job_task:
+            job_id: ${resources.jobs.tariff_refresh.id}
+        - task_key: check_source
+          max_retries: 2
+          min_retry_interval_millis: 15000
+          notebook_task:
+            notebook_path: ../src/jobs/06_check_source.py
+        - task_key: load_readings
+          depends_on: [{task_key: check_source}]
+          max_retries: 2
+          min_retry_interval_millis: 30000
+          notebook_task:
+            notebook_path: ../src/jobs/01_load_readings.py
+            base_parameters:
+              run_date: "{{job.parameters.requested_date}}"
+        - task_key: has_new_rows
+          depends_on: [{task_key: load_readings}]
+          condition_task:
+            op: GREATER_THAN
+            left: "{{tasks.load_readings.values.rows_loaded}}"
+            right: "0"
+        - task_key: clean_readings
+          depends_on: [{task_key: has_new_rows, outcome: "true"}]
+          notebook_task:
+            notebook_path: ../src/jobs/02_clean_readings.py
+            base_parameters:
+              run_date: "{{tasks.load_readings.values.run_date}}"
+        - task_key: region_usage
+          depends_on: [{task_key: clean_readings}]
+          for_each_task:
+            inputs: '["NORTH","SOUTH","EAST","WEST","SCOTLAND"]'
+            concurrency: 1
+            task:
+              task_key: region_usage_iteration
+              notebook_task:
+                notebook_path: ../src/jobs/03_region_usage.py
+                base_parameters:
+                  run_date: "{{tasks.load_readings.values.run_date}}"
+                  region: "{{input}}"
+        - task_key: daily_charges
+          depends_on: [{task_key: clean_readings}, {task_key: refresh_tariffs}]
+          notebook_task:
+            notebook_path: ../src/jobs/04_daily_charges.py
+            base_parameters:
+              run_date: "{{tasks.load_readings.values.run_date}}"

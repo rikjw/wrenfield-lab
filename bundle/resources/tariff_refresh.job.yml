@@ -1,0 +1,12 @@
+resources:
+  jobs:
+    tariff_refresh:
+      name: wren_tariff_refresh_bundle
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+      tasks:
+        - task_key: refresh_tariffs
+          notebook_task:
+            notebook_path: ../src/jobs/05_refresh_tariffs.py
