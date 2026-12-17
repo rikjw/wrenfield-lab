@@ -1,0 +1,6 @@
+resources:
+  schemas:
+    pipeline_schema:
+      name: ${var.pipeline_schema}
+      catalog_name: ${var.catalog}
+      comment: Tables published by the readings pipeline (deployed by the bundle)
